@@ -1,0 +1,348 @@
+{
+  "name": "My workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "resource": "image",
+        "operation": "analyze",
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.5-flash",
+          "mode": "list",
+          "cachedResultName": "models/gemini-2.5-flash"
+        },
+        "text": "วิเคราะห์รูปภาพสลิปโอนเงินจากธนาคารไทย\n\nดึงข้อมูลสำคัญจากสลิปดังนี้\n- ชื่อผู้โอน\n- วันที่โอนเงิน\n- จำนวนเงิน\n\nให้ตอบผลลัพธ์เป็นข้อความตามรูปแบบนี้เท่านั้น\n\nชื่อผู้โอน: <ชื่อผู้โอน>\nวันที่โอน: <วัน-เดือน-ปี>\nจำนวนเงิน: <จำนวนเงิน>\n\nสลิปอาจมาจากธนาคารไทย เช่น SCB, KBank, Krungsri, PromptPay\nห้ามอธิบายเพิ่มเติม\nห้ามเขียนข้อความอื่น",
+        "inputType": "binary",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        448,
+        0
+      ],
+      "id": "bbcc6a87-2c9c-42d1-a1c1-f7bff236f218",
+      "name": "Analyze an image",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "2ReyGqRlzWJSb6un",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const text = $json.content.parts[0].text;\n\n// หา amount\nconst amountMatch = text.match(/([\\d,]+\\.\\d{2})/);\n\n// หา date\nconst dateMatch = text.match(/วันที่โอน[:\\s]*([^\\n]+)/);\n\n// หา name\nconst nameMatch = text.match(/ชื่อผู้โอน[:\\s]*([^\\n]+)/);\n\nconst amount = amountMatch \n  ? parseFloat(amountMatch[1].replace(\",\", \"\")) \n  : null;\n\n// ดึง reply_token และ user_id จาก Line Trigger\nconst replyToken = $('Line Messaging Trigger').first().json.replyToken;\nconst lineUserId = $('Line Messaging Trigger').first().json.source.userId;\n\nconst success = amount !== null;\n\nreturn [{\n  json: {\n    success: success,\n    reply_token: replyToken,\n    line_user_id: lineUserId,\n    name: nameMatch ? nameMatch[1].trim() : null,\n    date: dateMatch ? dateMatch[1].trim() : null,\n    amount: amount,\n    currency: \"THB\",\n    type: \"expense\",\n    category: \"transfer\",\n    source: \"line_slip\",\n    raw_text: text\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        656,
+        0
+      ],
+      "id": "965b281f-6b4e-4dd7-b0a5-740dbcf072a5",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "events": [
+          "message"
+        ]
+      },
+      "type": "@aotoki/n8n-nodes-line-messaging.lineMessagingTrigger",
+      "typeVersion": 1,
+      "position": [
+        16,
+        0
+      ],
+      "id": "107abfb0-dd31-41c3-896f-92b9e938c12c",
+      "name": "Line Messaging Trigger",
+      "webhookId": "e6b36d14-4745-484e-8796-38a4fc639422",
+      "credentials": {
+        "lineMessagingApi": {
+          "id": "MYqfzgxtHL2KKu4v",
+          "name": "Line Messaging account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "messageId": "={{ $('Line Messaging Trigger').first().json.message.id }}",
+        "additionalOptions": {}
+      },
+      "type": "@aotoki/n8n-nodes-line-messaging.lineMessagingData",
+      "typeVersion": 1,
+      "position": [
+        224,
+        0
+      ],
+      "id": "bcd5ed7a-d218-4f40-8b0d-5b9c86f0bb15",
+      "name": "Line Messaging Data",
+      "credentials": {
+        "lineMessagingApi": {
+          "id": "MYqfzgxtHL2KKu4v",
+          "name": "Line Messaging account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "schema": {
+          "__rl": true,
+          "mode": "list",
+          "value": "public"
+        },
+        "table": {
+          "__rl": true,
+          "value": "transactions",
+          "mode": "list",
+          "cachedResultName": "transactions"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "amount": "={{ $json.amount }}",
+            "sender": "={{ $json.name }}",
+            "transaction_date": "={{ $json.date }}",
+            "line_user_id": "={{ $json.line_user_id }}",
+            "currency": "={{ $json.currency }}",
+            "type": "={{ $json.type }}",
+            "category": "={{ $json.category }}",
+            "source": "={{ $json.source }}",
+            "raw_text": "={{ $json.raw_text }}"
+          },
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "line_user_id",
+              "displayName": "line_user_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "amount",
+              "displayName": "amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "sender",
+              "displayName": "sender",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "bank",
+              "displayName": "bank",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "transaction_date",
+              "displayName": "transaction_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "currency",
+              "displayName": "currency",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "type",
+              "displayName": "type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "category",
+              "displayName": "category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "source",
+              "displayName": "source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "raw_text",
+              "displayName": "raw_text",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        864,
+        0
+      ],
+      "id": "d23e63b1-9334-4a37-8d3a-b7e7e9c7b251",
+      "name": "Insert rows in a table",
+      "credentials": {
+        "postgres": {
+          "id": "DpfEGTFrDmTsRV3E",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "replyToken": "={{ $('Line Messaging Trigger').first().json.replyToken }}",
+        "messages": {
+          "values": [
+            {
+              "text": "=✅ บันทึกสำเร็จ! 💰 จำนวน: {{ $('Code in JavaScript').first().json.amount }} บาท 👤 จาก: {{ $('Code in JavaScript').first().json.name }} 📅 วันที่: {{ $('Code in JavaScript').first().json.date }}"
+            }
+          ]
+        }
+      },
+      "type": "@aotoki/n8n-nodes-line-messaging.lineMessaging",
+      "typeVersion": 1,
+      "position": [
+        1072,
+        0
+      ],
+      "id": "53ef738d-fab5-49c0-a616-fc0af4a6a854",
+      "name": "Line Messaging",
+      "credentials": {
+        "lineMessagingApi": {
+          "id": "MYqfzgxtHL2KKu4v",
+          "name": "Line Messaging account 2"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Analyze an image": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Line Messaging Trigger": {
+      "main": [
+        [
+          {
+            "node": "Line Messaging Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Line Messaging Data": {
+      "main": [
+        [
+          {
+            "node": "Analyze an image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Insert rows in a table",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert rows in a table": {
+      "main": [
+        [
+          {
+            "node": "Line Messaging",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "dd3ec7a4-4af8-4d3b-a5bc-5f0fa147ffae",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "3cb7c80f774f2532bf5cdb5559304f06468ca93354362a99fd6c2d031aaef4cd"
+  },
+  "id": "zpbLnjV06qc88oO8",
+  "tags": []
+}
